@@ -22,7 +22,7 @@ The chess engine is written from scratch in JavaScript, with no chess libraries.
 | Board | 0x88 board representation (128 squares), Zobrist hashing |
 | Move generator | All legal moves incl. castling, en passant and promotion. Verified with perft on 5 standard test positions (e.g. 197,281 positions at depth 4 from the start). |
 | Search | Iterative deepening alpha-beta with principal variation search, a transposition table, null-move pruning, late-move reductions, reverse futility pruning, check extensions, killer and history move ordering, and quiescence search |
-| Evaluation | Tapered middlegame/endgame scores: material, piece-square tables, passed, doubled and isolated pawns, mobility, rooks on open files and the 7th rank, bishop pair, pawn shield and king attack |
+| Evaluation | Tapered middlegame/endgame scores: material, piece-square tables, passed, doubled and isolated pawns, mobility, rooks on open files and the 7th rank, bishop pair, pawn shield and king attack. v3 adds outposts and holes, square-colour weaknesses, and richer passed-pawn scoring (see below). |
 | Opening book | About 35 main-line openings |
 | Game review | Win% from the evaluation; each move rated by how much win% it loses (inaccuracy 5+, mistake 10+, blunder 15+ points). Accuracy uses the Lichess formula. |
 
@@ -47,6 +47,30 @@ What made the difference (each variant played 24 games against v1):
 | **Everything, softer king safety (final)** | **90%** |
 
 Lessons: the new search (transposition table and pruning) gave most of the gain, and a king-safety rule only helped once its penalty was made gentler.
+
+### v3: thinking in squares, not just moves
+
+v2 lost a 94-move game without a single blunder: it pushed a pawn that left a permanent hole on d5, traded the bishop that guarded its dark squares, and then let a passed pawn through. v3 adds three evaluation features aimed at exactly that:
+
+| Feature | What it scores |
+|---|---|
+| Outposts and holes | Bonus for a knight or bishop on the 4th–6th rank that no enemy pawn can ever attack (more if a pawn protects it); penalty for squares in front of your king that your pawns can never guard again, and more if an enemy piece sits there |
+| Square-colour weaknesses | Extra penalty for those holes when you've lost the bishop of that colour (and more if the opponent still has one); bishops lose a little for each of their own pawns on their colour |
+| Passed pawns | Bonuses for connected or protected passers, a clear path to promotion, and kings close to (or far from) the pawn in the endgame |
+
+Each feature on its own against v2 (300 games each at 0.05 s per move, 92 openings, each played with both colours):
+
+| Feature alone | Score vs v2 | Rating difference (95% range) |
+|---|---|---|
+| Outposts and holes | 52.8% | +20 (−15 to +55) |
+| Square-colour weaknesses | 52.2% | +15 (−19 to +50) |
+| Passed pawns | 55.3% | +37 (+4 to +71) |
+
+**All three together: 55.0% over 400 games at 0.08 s per move, about +35 rating points (95% range +5 to +65).** In the lost game's key positions, v3 now prefers Stockfish's 11…Be6 to v2's 11…Bf5, and rates White's position after 19.fxg5 and 27.Qf6 much higher, so it sees the holes. The new code is symmetric (identical scores for mirrored positions across about 12,000 test positions) and costs only a few percent of search speed.
+
+### Tuning experiment (not shipped)
+
+We tried fitting all 468 evaluation weights automatically ("Texel tuning") to 86,703 positions from 1,040 fast v3 self-play games. The tuned v4 predicted game results 6.8% better on positions it never saw, but it **lost to v3**: 28.7% over 195 games, about −158 rating points (95% range −210 to −112). A more cautious tuning lost too (38.2% over 152 games, about −84), so the further the weights moved, the worse it played. A control (the same code with v3's weights) played at least as well as v3, so the build wasn't at fault. The likely cause is the data: too few positions, labelled with the results of fast games of v3 against itself. v3 stays the engine.
 
 Caveats: 16–24 games per match is a small sample, so each number is roughly ±150 points. The ratings are on Stockfish's own scale and are not the same as Chess.com ratings.
 

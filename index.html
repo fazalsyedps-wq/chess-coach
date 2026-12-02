@@ -302,7 +302,7 @@ svg.ch{width:15px;height:15px;color:var(--ink3);stroke-width:2.2}
       <button type="button" class="tile2" id="hReview"><span class="mi" style="background:light-dark(#af52de,#bf5af2)"><svg class="i" aria-hidden="true"><use href="#i-review"/></svg></span><b>Review a game</b><span>Paste a game and see where it turned.</span></button>
     </div>
     <div class="tip"><span class="mi tipi"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg></span><div class="tipt"><b>Coach’s tip</b><p id="tipText"></p></div></div>
-    <footer class="hfoot"><p>© 2026 Fazal Mahmood. Made for learning chess.</p><p class="ver">Version 1.8</p><button type="button" id="hAbout">About and legal</button></footer>
+    <footer class="hfoot"><p>© 2026 Fazal Mahmood. Made for learning chess.</p><p class="ver">Version 1.9</p><button type="button" id="hAbout">About and legal</button></footer>
   </div>
 </div>
 <div class="app" id="app" hidden>
@@ -474,7 +474,7 @@ svg.ch{width:15px;height:15px;color:var(--ink3);stroke-width:2.2}
 <script>
 function ChessCore() {
   'use strict';
-  const VERSION = 2;
+  const VERSION = 3;
   const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   const KN = [-33, -31, -18, -14, 14, 18, 31, 33];
   const KG = [-17, -16, -15, -1, 1, 15, 16, 17];
@@ -575,10 +575,17 @@ function ChessCore() {
     'Nf3 Nf6 c4 g6 Nc3 Bg7 e4 d6 d4 O-O'
   ];
   let book = null;
-  const CFG = Object.assign({ simple: false, pawns: true, mobility: true, kingSafety: true, nullMove: true, lmr: true, rfp: true, ksSoft: true }, (typeof globalThis !== 'undefined' && globalThis.CHESS_CFG) || {});
+  const CFG = Object.assign({ simple: false, pawns: true, mobility: true, kingSafety: true, nullMove: true, lmr: true, rfp: true, ksSoft: true, outpost: true, colour: true, passer2: true }, (typeof globalThis !== 'undefined' && globalThis.CHESS_CFG) || {});
   // reusable buffers so evaluation doesn't allocate
   const PF = [new Int8Array(8), new Int8Array(8)], PATT = [new Uint8Array(128), new Uint8Array(128)], ZONE = [new Uint8Array(128), new Uint8Array(128)];
   const PAWNS = [new Int16Array(16), new Int16Array(16)], PIECES = new Int16Array(32);
+  // v3: furthest-back pawn on each file (White: largest row, Black: smallest row), bishops by square colour
+  const PMAXW = new Int8Array(8), PMINB = new Int8Array(8), BCOL = new Int8Array(4), PCOL = new Int8Array(4);
+  // can side c ever attack (r, f) with a pawn? (a pawn on a neighbouring file that hasn't gone past it)
+  const cover = (c, r, f) => c === 0 ? ((f > 0 && PMAXW[f - 1] > r) || (f < 7 && PMAXW[f + 1] > r))
+                                     : ((f > 0 && PMINB[f - 1] < r) || (f < 7 && PMINB[f + 1] < r));
+  const kdist = (a, b) => Math.max(Math.abs((a >> 4) - (b >> 4)), Math.abs((a & 7) - (b & 7)));
+  const CONN_MG = [0, 0, 5, 8, 12, 20, 30, 0], CONN_EG = [0, 0, 8, 12, 25, 40, 60, 0], FREE_EG = [0, 0, 0, 10, 20, 35, 60, 0];
 
   class Game {
     constructor(fen) { this.load(fen || START); }
@@ -870,7 +877,7 @@ function ChessCore() {
       const b = this.b;
       let mg0 = 0, mg1 = 0, eg0 = 0, eg1 = 0, phase = 0, bish0 = 0, bish1 = 0, q0 = 0, q1 = 0, np0 = 0, np1 = 0, npc = 0;
       const full = !CFG.simple;
-      if (full) { PF[0].fill(0); PF[1].fill(0); PATT[0].fill(0); PATT[1].fill(0); }
+      if (full) { PF[0].fill(0); PF[1].fill(0); PATT[0].fill(0); PATT[1].fill(0); PMAXW.fill(-1); PMINB.fill(8); BCOL.fill(0); PCOL.fill(0); }
       for (let s = 0; s < 128; s++) {
         if (s & 0x88) { s += 7; continue; }
         const p = b[s];
@@ -880,12 +887,12 @@ function ChessCore() {
         const vm = MGV[t] + PST_MG[t][i], ve = EGV[t] + PST_EG[t][i];
         if (w) { mg0 += vm; eg0 += ve; } else { mg1 += vm; eg1 += ve; }
         phase += PHASE[t];
-        if (t === 'b') { if (w) bish0++; else bish1++; }
+        if (t === 'b') { if (w) bish0++; else bish1++; BCOL[(w ? 0 : 2) + ((r + f) & 1)]++; }
         if (!full) continue;
         if (t === 'p') {
           const c = w ? 0 : 1;
-          PF[c][f]++;
-          if (c === 0) PAWNS[0][np0++] = s; else PAWNS[1][np1++] = s;
+          PF[c][f]++; PCOL[c * 2 + ((r + f) & 1)]++;
+          if (c === 0) { PAWNS[0][np0++] = s; if (r > PMAXW[f]) PMAXW[f] = r; } else { PAWNS[1][np1++] = s; if (r < PMINB[f]) PMINB[f] = r; }
           const d1 = w ? -17 : 15, d2 = w ? -15 : 17;
           if (!((s + d1) & 0x88)) PATT[c][s + d1] = 1;
           if (!((s + d2) & 0x88)) PATT[c][s + d2] = 1;
@@ -910,7 +917,23 @@ function ChessCore() {
               const e = PAWNS[o][j], ef = e & 7, er = e >> 4;
               if (ef >= f - 1 && ef <= f + 1 && (c === 0 ? er < r : er > r)) { passed = false; break; }
             }
-            if (passed) { const rel = c === 0 ? 7 - r : r; mg[c] += PASS_MG[rel]; eg[c] += PASS_EG[rel]; }
+            if (passed) {
+              const rel = c === 0 ? 7 - r : r; mg[c] += PASS_MG[rel]; eg[c] += PASS_EG[rel];
+              if (CFG.passer2) {
+                const fwd = c === 0 ? -16 : 16, fs = s + fwd, own = c === 0 ? 'P' : 'p';
+                // connected or protected passers are much harder to stop
+                if (PATT[c][s] || (f > 0 && b[s - 1] === own) || (f < 7 && b[s + 1] === own)) { mg[c] += CONN_MG[rel]; eg[c] += CONN_EG[rel]; }
+                if (rel >= 3) {
+                  // in the endgame the kings matter: ours should escort it, theirs should be far away
+                  const myK = c === 0 ? this.kw : this.kb, thK = c === 0 ? this.kb : this.kw;
+                  eg[c] += (rel - 2) * (5 * Math.min(kdist(thK, fs), 5) - 2 * Math.min(kdist(myK, fs), 5));
+                  let free = true;
+                  for (let t2 = fs; !(t2 & 0x88); t2 += fwd) if (b[t2]) { free = false; break; }
+                  if (free) eg[c] += FREE_EG[rel];
+                  else if (b[fs] && (b[fs] < 'a') !== (c === 0)) eg[c] -= PASS_EG[rel] >> 2;
+                }
+              }
+            }
           }
         }
         const ks = [this.kw, this.kb];
@@ -949,6 +972,14 @@ function ChessCore() {
           }
           if (CFG.mobility) { mg[c] += MOB_MG[t] * (mob - MOB_AVG[t]); eg[c] += MOB_EG[t] * (mob - MOB_AVG[t]); }
           if (hz) { units[c] += ATK_W[t] * hz; attackers[c]++; }
+          if (CFG.outpost && (t === 'n' || t === 'b')) {
+            const r = s >> 4, f = s & 7, rel = c === 0 ? 7 - r : r;
+            // an outpost: 4th-6th rank and no enemy pawn can ever chase the piece away
+            if (rel >= 3 && rel <= 5 && !cover(o, r, f)) {
+              const sup = PATT[c][s] ? 1 : 0;
+              if (t === 'n') { mg[c] += 18 + 14 * sup; eg[c] += 8 + 6 * sup; } else { mg[c] += 10 + 8 * sup; eg[c] += 4 + 4 * sup; }
+            }
+          }
           if (t === 'r') {
             const f = s & 7, rel = c === 0 ? 7 - (s >> 4) : s >> 4;
             if (!PF[c][f]) { if (!PF[o][f]) { mg[c] += 20; eg[c] += 8; } else { mg[c] += 10; eg[c] += 5; } }
@@ -972,6 +1003,30 @@ function ChessCore() {
             if (!queens[o]) pen >>= 1;
             mg[c] -= pen;
           }
+        }
+      }
+      if (full && (CFG.outpost || CFG.colour)) for (let c = 0; c < 2; c++) {
+        const o = 1 - c, k = c === 0 ? this.kw : this.kb, kr = k >> 4, kf = k & 7, rel = c === 0 ? 7 - kr : kr;
+        if (rel > 1) continue;
+        // squares in front of the king that our pawns can never guard again
+        for (let dr = 1; dr <= 2; dr++) {
+          const r = c === 0 ? 7 - dr : dr;
+          for (let f = Math.max(0, kf - 1); f <= Math.min(7, kf + 1); f++) {
+            if (cover(c, r, f)) continue;
+            const sq = r * 16 + f, p = b[sq], col = (r + f) & 1;
+            if (CFG.outpost) { mg[c] -= 5; if (p && p.toLowerCase() !== 'p' && (p < 'a') !== (c === 0)) mg[c] -= 15; }
+            // worse if we no longer have the bishop that could guard it, worse again if they have one
+            if (CFG.colour && !BCOL[c * 2 + col]) { mg[c] -= 10; if (BCOL[o * 2 + col]) mg[c] -= 8; }
+          }
+        }
+      }
+      if (full && CFG.colour) for (let c = 0; c < 2; c++) {
+        // bishops hemmed in by their own pawns on the same colour
+        for (let col = 0; col < 2; col++) {
+          const nb = BCOL[c * 2 + col];
+          if (!nb) continue;
+          const n = PCOL[c * 2 + col] - 3;
+          mg[c] -= nb * 2 * n; eg[c] -= nb * 4 * n;
         }
       }
       const us = this.turn === 'w' ? 0 : 1;
