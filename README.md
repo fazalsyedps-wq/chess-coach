@@ -21,8 +21,8 @@ The chess engine is written from scratch in JavaScript, with no chess libraries.
 |---|---|
 | Board | 0x88 board representation (128 squares), Zobrist hashing |
 | Move generator | All legal moves incl. castling, en passant and promotion. Verified with perft on 5 standard test positions (e.g. 197,281 positions at depth 4 from the start). |
-| Search | Iterative deepening alpha-beta with principal variation search, a transposition table, null-move pruning, late-move reductions, reverse futility pruning, check extensions, killer and history move ordering, and quiescence search |
-| Evaluation | Tapered middlegame/endgame scores: material, piece-square tables, passed, doubled and isolated pawns, mobility, rooks on open files and the 7th rank, bishop pair, pawn shield and king attack. v3 adds outposts and holes, square-colour weaknesses, and richer passed-pawn scoring (see below). |
+| Search | Iterative deepening alpha-beta with principal variation search, aspiration windows, a transposition table, null-move pruning, late-move reductions (log-scaled), reverse futility, futility and late-move pruning, check extensions, killer and history move ordering, and quiescence search that skips losing captures. A cache of recent evaluations, and 64-bit position hashing. |
+| Evaluation | Tapered middlegame/endgame scores: material, piece-square tables, passed, doubled and isolated pawns, mobility, rooks on open files and the 7th rank, bishop pair, pawn shield and king attack. v3 adds outposts and holes, square-colour weaknesses, and richer passed-pawn scoring. v5 (current) keeps v3's features with every weight re-fitted to Stockfish's judgement (see below). |
 | Opening book | About 35 main-line openings |
 | Game review | Win% from the evaluation; each move rated by how much win% it loses (inaccuracy 5+, mistake 10+, blunder 15+ points). Accuracy uses the Lichess formula. |
 
@@ -71,6 +71,31 @@ Each feature on its own against v2 (300 games each at 0.05 s per move, 92 openin
 ### Tuning experiment (not shipped)
 
 We tried fitting all 468 evaluation weights automatically ("Texel tuning") to 86,703 positions from 1,040 fast v3 self-play games. The tuned v4 predicted game results 6.8% better on positions it never saw, but it **lost to v3**: 28.7% over 195 games, about −158 rating points (95% range −210 to −112). A more cautious tuning lost too (38.2% over 152 games, about −84), so the further the weights moved, the worse it played. A control (the same code with v3's weights) played at least as well as v3, so the build wasn't at fault. The likely cause is the data: too few positions, labelled with the results of fast games of v3 against itself. v3 stays the engine.
+
+### v5: weights fitted to Stockfish's judgement (current engine)
+
+The tuning failed because its targets were noisy: who won a fast, mistake-filled game. So Stockfish 19 scored all 86,703 positions at depth 12 (about 50 ms each), and the same tuner fitted v3's 468 weights to those scores instead, with a gentle limit on how far each weight could move.
+
+| | v3 | v4 (fast-game results) | v5 (Stockfish scores) |
+|---|---|---|---|
+| Gap from Stockfish's score, held-back positions (lower is better) | 0.02966 | 0.02935 | **0.02466** (−16.9%) |
+| Against v3 | — | 28.7% over 195 games (about −158) | **51.6% over 400 games (about +11, 95% range −20 to +43)** |
+
+v5 judges positions much more like Stockfish and its weights look like real chess knowledge: passed pawns gain value steadily as they advance, and knight and bishop are worth about the same. Over the board it's level with v3, not a proven gain. It was briefly the app's engine before v6 replaced it.
+
+### v6: faster, smarter search (current engine)
+
+v6 keeps v5's evaluation and changes how it searches. Profiling showed almost half the time went into evaluating positions, so:
+
+- **Speed:** recent evaluations are cached by position hash, and piece values come from one precomputed table instead of several lookups. About 1.5x faster, with identical scores.
+- **Hash bug fixed:** the "64-bit" position hash was really 32-bit, because its two halves came from the same linear random-number generator, which made the second half a fixed function of the first. That caused about 3 collisions per 150,000 positions, so the transposition table occasionally used the wrong position's result. A non-linear generator fixed it: zero collisions in 359,000 positions.
+- **Search features:** aspiration windows, futility and late-move pruning, log-scaled late-move reductions, and skipping losing captures in the capture search. About one ply deeper in the same time.
+
+| Test (0.08 s per move) | Games | Score | Rating difference (95% range) |
+|---|---|---|---|
+| Speed and hash fix vs v5 | 110 | 65.0% | +108 (+55 to +166) |
+| Search features on vs off | 200 | 63.5% | +96 (+56 to +139) |
+| **v6 vs v5** | **199** | **72.1%** | **+165 (+122 to +213)** |
 
 Caveats: 16–24 games per match is a small sample, so each number is roughly ±150 points. The ratings are on Stockfish's own scale and are not the same as Chess.com ratings.
 

@@ -302,7 +302,7 @@ svg.ch{width:15px;height:15px;color:var(--ink3);stroke-width:2.2}
       <button type="button" class="tile2" id="hReview"><span class="mi" style="background:light-dark(#af52de,#bf5af2)"><svg class="i" aria-hidden="true"><use href="#i-review"/></svg></span><b>Review a game</b><span>Paste a game and see where it turned.</span></button>
     </div>
     <div class="tip"><span class="mi tipi"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg></span><div class="tipt"><b>Coach’s tip</b><p id="tipText"></p></div></div>
-    <footer class="hfoot"><p>© 2026 Fazal Mahmood. Made for learning chess.</p><p class="ver">Version 1.9</p><button type="button" id="hAbout">About and legal</button></footer>
+    <footer class="hfoot"><p>© 2026 Fazal Mahmood. Made for learning chess.</p><p class="ver">Version 2.0</p><button type="button" id="hAbout">About and legal</button></footer>
   </div>
 </div>
 <div class="app" id="app" hidden>
@@ -474,7 +474,7 @@ svg.ch{width:15px;height:15px;color:var(--ink3);stroke-width:2.2}
 <script>
 function ChessCore() {
   'use strict';
-  const VERSION = 3;
+  const VERSION = 6;
   const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   const KN = [-33, -31, -18, -14, 14, 18, 31, 33];
   const KG = [-17, -16, -15, -1, 1, 15, 16, 17];
@@ -484,33 +484,34 @@ function ChessCore() {
   const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
   const MATE = 100000, INF = 1e9;
   // ---- evaluation tables (middlegame / endgame), White's view, a8 first ----
-  const MGV = { p: 82, n: 337, b: 365, r: 477, q: 1025, k: 0 };
-  const EGV = { p: 94, n: 281, b: 297, r: 512, q: 936, k: 0 };
+  // v5: every evaluation weight below was fitted to Stockfish depth-12 scores of 86,703 self-play positions
+  const MGV = { p: 107, n: 379, b: 375, r: 516, q: 1039, k: 0 };
+  const EGV = { p: 88, n: 273, b: 282, r: 519, q: 945, k: 0 };
   const PHASE = { p: 0, n: 1, b: 1, r: 2, q: 4, k: 0 };
-  const PST_MG = {
-    p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5,
-        0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
-    n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30,
-        -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
-    b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10,
-        -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],
-    r: [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5,
-        -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],
-    q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5,
-        0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
-    k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30,
-        -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20]
-  };
-  const half = a => a.map(v => v >> 1);
-  const PST_EG = {
-    p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 30,30,30,30,30,30,30,30, 18,18,18,18,18,18,18,18,
-        10,10,10,10,10,10,10,10, 4,4,4,4,4,4,4,4, 0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0],
-    n: half(PST_MG.n), b: half(PST_MG.b), r: new Array(64).fill(0), q: PST_MG.q,
-    k: [-50,-40,-30,-20,-20,-30,-40,-50, -30,-20,-10,0,0,-10,-20,-30, -30,-10,20,30,30,20,-10,-30, -30,-10,30,40,40,30,-10,-30,
-        -30,-10,30,40,40,30,-10,-30, -30,-10,20,30,30,20,-10,-30, -30,-30,0,0,0,0,-30,-30, -50,-30,-30,-30,-30,-30,-30,-50]
-  };
-  const PASS_MG = [0, 5, 10, 15, 25, 40, 60, 0], PASS_EG = [0, 10, 20, 35, 60, 100, 150, 0];
-  const MOB_MG = { n: 4, b: 5, r: 2, q: 1 }, MOB_EG = { n: 4, b: 5, r: 4, q: 2 }, MOB_AVG = { n: 4, b: 6, r: 7, q: 13 };
+  const PST_MG = { p: [0,0,0,0,0,0,0,0,64,53,48,56,56,48,53,64,19,-3,32,32,32,32,-3,19,11,23,12,39,39,12,23,11,-4,0,16,18,18,16,0,-4,-10,6,1,5,5,1,6,-10,-23,-3,-9,-25,-25,-9,-3,-23,0,0,0,0,0,0,0,0],
+    n: [-62,-43,-31,-29,-29,-31,-43,-62,-30,-23,7,-3,-3,7,-23,-30,-32,4,15,23,23,15,4,-32,-23,-2,29,27,27,29,-2,-23,-33,-4,9,17,17,9,-4,-33,-28,17,8,20,20,8,17,-28,-33,-22,-9,18,18,-9,-22,-33,-51,-32,-31,-36,-36,-31,-32,-51],
+    b: [-18,-9,-10,-11,-11,-10,-9,-18,-24,-5,3,-5,-5,3,-5,-24,-10,1,15,-3,-3,15,1,-10,-14,1,-6,20,20,-6,1,-14,-8,0,3,33,33,3,0,-8,4,9,7,13,13,7,9,4,-10,17,1,1,1,1,17,-10,-13,-5,-23,-11,-11,-23,-5,-13],
+    r: [7,4,6,2,2,6,4,7,15,14,16,11,11,16,14,15,-2,6,13,6,6,13,6,-2,4,3,9,11,11,9,3,4,-15,4,3,-7,-7,3,4,-15,-6,-15,-13,-7,-7,-13,-15,-6,-22,-20,-6,10,10,-6,-20,-22,-7,-10,13,26,26,13,-10,-7],
+    q: [-18,-14,-10,-8,-8,-10,-14,-18,-15,-8,-20,2,2,-20,-8,-15,-2,0,3,15,15,3,0,-2,-25,0,-6,-7,-7,-6,0,-25,2,-1,14,10,10,14,-1,2,-6,15,8,4,4,8,15,-6,-12,-16,22,18,18,22,-16,-12,-21,-9,-5,10,10,-5,-9,-21],
+    k: [-30,-40,-39,-49,-49,-39,-40,-30,-30,-39,-38,-48,-48,-38,-39,-30,-30,-39,-39,-56,-56,-39,-39,-30,-29,-37,-41,-64,-64,-41,-37,-29,-19,-25,-36,-44,-44,-36,-25,-19,-11,-5,-26,-35,-35,-26,-5,-11,28,24,-2,-23,-23,-2,24,28,14,47,0,29,29,0,47,14] };
+  const PST_EG = { p: [0,0,0,0,0,0,0,0,12,81,28,51,51,28,81,12,21,34,17,37,37,17,34,21,15,-1,18,18,18,18,-1,15,-1,16,-1,14,14,-1,16,-1,-4,1,12,23,23,12,1,-4,9,15,21,8,8,21,15,9,0,0,0,0,0,0,0,0],
+    n: [-34,-23,-8,-10,-10,-8,-23,-34,-14,-8,18,-2,-2,18,-8,-14,-14,0,10,8,8,10,0,-14,-11,3,12,18,18,12,3,-11,-12,-1,1,-1,-1,1,-1,-12,-21,10,3,4,4,3,10,-21,-19,-16,0,-3,-3,0,-16,-19,-28,-22,-27,-28,-28,-27,-22,-28],
+    b: [-8,3,-2,-7,-7,-2,3,-8,-3,-7,-1,7,7,-1,-7,-3,-2,3,7,11,11,7,3,-2,-18,4,0,-2,-2,0,4,-18,-2,2,10,-6,-6,10,2,-2,-2,13,-4,6,6,-4,13,-2,3,-12,-4,-10,-10,-4,-12,3,6,-15,-16,-3,-3,-16,-15,6],
+    r: [11,12,15,4,4,15,12,11,2,1,-3,1,1,-3,1,2,16,0,9,17,17,9,0,16,18,11,17,14,14,17,11,18,4,-2,-2,0,0,-2,-2,4,-17,-7,0,-9,-9,0,-7,-17,-17,-21,-16,-11,-11,-16,-21,-17,-8,-5,-6,-20,-20,-6,-5,-8],
+    q: [-16,-13,-9,-5,-5,-9,-13,-16,-12,0,-4,5,5,-4,0,-12,-4,6,13,14,14,13,6,-4,-12,4,8,6,6,8,4,-12,-7,-2,9,10,10,9,-2,-7,-8,1,1,7,7,1,1,-8,-11,-5,-4,2,2,-4,-5,-11,-23,-11,-10,-12,-12,-10,-11,-23],
+    k: [-47,-41,-26,-18,-18,-26,-41,-47,-29,-13,0,8,8,0,-13,-29,-30,13,18,3,3,18,13,-30,-8,-3,28,-1,-1,28,-3,-8,-17,-1,8,4,4,8,-1,-17,-20,4,8,6,6,8,4,-20,-20,-5,-3,-7,-7,-3,-5,-20,-36,-53,-22,-20,-20,-22,-53,-36] };
+  const TW = {"bpair_mg":60,"bpair_eg":62,"doubled_mg":-15,"doubled_eg":-8,"isolated_mg":-13,"isolated_eg":-12,"kd_them_eg":15,"kd_us_eg":-13,"ks_scale":110,"outN_mg":53,"outN_eg":-12,"outNs_mg":21,"outNs_eg":36,"outB_mg":36,"outB_eg":-7,"outBs_mg":21,"outBs_eg":0,"ropen_mg":41,"ropen_eg":-4,"rsemi_mg":20,"rsemi_eg":2,"r7_mg":33,"r7_eg":20,"sh1_mg":22,"sh2_mg":25,"sh0_mg":-14,"shopen_mg":-4,"hole_mg":-1,"holeocc_mg":-22,"holenob_mg":-5,"holetheirb_mg":-5,"bpawn_mg":2,"bpawn_eg":-19,"tempo_mg":37};
+  // v6 speed: one table read per piece instead of several object lookups and a toLowerCase() call
+  const TYPE = [], PVM = [], PVE = [], PPH = new Int8Array(128);
+  for (const ch of 'PNBRQKpnbrqk') {
+    const c = ch.charCodeAt(0), t = ch.toLowerCase(), w = ch !== t, vm = new Int32Array(128), ve = new Int32Array(128);
+    for (let s = 0; s < 128; s++) { if (s & 0x88) continue; const r = s >> 4, f = s & 7, i = w ? r * 8 + f : (7 - r) * 8 + f; vm[s] = MGV[t] + PST_MG[t][i]; ve[s] = EGV[t] + PST_EG[t][i]; }
+    TYPE[c] = t; PVM[c] = vm; PVE[c] = ve; PPH[c] = PHASE[t];
+  }
+  // v6 speed: remember recent evaluations by position hash (search meets the same positions many times)
+  const EV_BITS = 16, EV_MASK = (1 << EV_BITS) - 1, EV_K1 = new Int32Array(1 << EV_BITS), EV_K2 = new Int32Array(1 << EV_BITS), EV_V = new Int32Array(1 << EV_BITS), EV_OK = new Uint8Array(1 << EV_BITS);
+  const PASS_MG = [0, -9, -10, -5, 18, 43, 81, 0], PASS_EG = [0, 10, 24, 39, 38, 81, 121, 0];
+  const MOB_MG = { n: 6, b: 6, r: 4, q: 1 }, MOB_EG = { n: 1, b: 3, r: 4, q: 7 }, MOB_AVG = { n: 4, b: 6, r: 7, q: 13 };
   const ATK_W = { n: 2, b: 2, r: 3, q: 5 };
   // Castling rights kept when a piece leaves or lands on a square (K=1 Q=2 k=4 q=8)
   const CR = new Array(128).fill(15);
@@ -518,7 +519,9 @@ function ChessCore() {
   // ---- Zobrist hashing (two 32-bit halves) ----
   const PI = { P: 0, N: 1, B: 2, R: 3, Q: 4, K: 5, p: 6, n: 7, b: 8, r: 9, q: 10, k: 11 };
   let seed = 0x9e3779b9;
-  const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; };
+  // v6 fix: the old xorshift generator is linear, which made the second 32-bit half a fixed function of the first,
+  // so the "64-bit" hash was really 32-bit (about 3 collisions per 150,000 positions). This mixer is non-linear.
+  const rnd = () => { seed = (seed + 0x9e3779b9) | 0; let z = seed; z = Math.imul(z ^ (z >>> 16), 0x85ebca6b); z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35); return (z ^ (z >>> 16)) | 0; };
   const Z1 = new Int32Array(12 * 64), Z2 = new Int32Array(12 * 64);
   for (let i = 0; i < 12 * 64; i++) { Z1[i] = rnd(); Z2[i] = rnd(); }
   const ZC1 = new Int32Array(16), ZC2 = new Int32Array(16), ZE1 = new Int32Array(8), ZE2 = new Int32Array(8);
@@ -575,7 +578,7 @@ function ChessCore() {
     'Nf3 Nf6 c4 g6 Nc3 Bg7 e4 d6 d4 O-O'
   ];
   let book = null;
-  const CFG = Object.assign({ simple: false, pawns: true, mobility: true, kingSafety: true, nullMove: true, lmr: true, rfp: true, ksSoft: true, outpost: true, colour: true, passer2: true }, (typeof globalThis !== 'undefined' && globalThis.CHESS_CFG) || {});
+  const CFG = Object.assign({ simple: false, pawns: true, mobility: true, kingSafety: true, nullMove: true, lmr: true, rfp: true, ksSoft: true, outpost: true, colour: true, passer2: true, asp: true, fut: true, lmp: true, qsee: true, lmr2: true }, (typeof globalThis !== 'undefined' && globalThis.CHESS_CFG) || {});
   // reusable buffers so evaluation doesn't allocate
   const PF = [new Int8Array(8), new Int8Array(8)], PATT = [new Uint8Array(128), new Uint8Array(128)], ZONE = [new Uint8Array(128), new Uint8Array(128)];
   const PAWNS = [new Int16Array(16), new Int16Array(16)], PIECES = new Int16Array(32);
@@ -585,7 +588,7 @@ function ChessCore() {
   const cover = (c, r, f) => c === 0 ? ((f > 0 && PMAXW[f - 1] > r) || (f < 7 && PMAXW[f + 1] > r))
                                      : ((f > 0 && PMINB[f - 1] < r) || (f < 7 && PMINB[f + 1] < r));
   const kdist = (a, b) => Math.max(Math.abs((a >> 4) - (b >> 4)), Math.abs((a & 7) - (b & 7)));
-  const CONN_MG = [0, 0, 5, 8, 12, 20, 30, 0], CONN_EG = [0, 0, 8, 12, 25, 40, 60, 0], FREE_EG = [0, 0, 0, 10, 20, 35, 60, 0];
+  const CONN_MG = [0, -8, -4, -11, 6, 27, 38, 0], CONN_EG = [0, 1, 2, 12, 47, 19, 87, 0], FREE_EG = [0, 0, 0, -7, 20, 35, 45, 0], BLOCK_EG = [0, 0, 0, -26, -36, -12, -51, 0];
 
   class Game {
     constructor(fen) { this.load(fen || START); }
@@ -874,6 +877,13 @@ function ChessCore() {
     }
     // ---------------- evaluation: tapered middlegame/endgame ----------------
     evaluate() {
+      const ei = this.h1 & EV_MASK;
+      if (EV_OK[ei] && EV_K1[ei] === this.h1 && EV_K2[ei] === this.h2) return EV_V[ei];
+      const v = this.evaluateFull();
+      EV_OK[ei] = 1; EV_K1[ei] = this.h1; EV_K2[ei] = this.h2; EV_V[ei] = v;
+      return v;
+    }
+    evaluateFull() {
       const b = this.b;
       let mg0 = 0, mg1 = 0, eg0 = 0, eg1 = 0, phase = 0, bish0 = 0, bish1 = 0, q0 = 0, q1 = 0, np0 = 0, np1 = 0, npc = 0;
       const full = !CFG.simple;
@@ -882,11 +892,10 @@ function ChessCore() {
         if (s & 0x88) { s += 7; continue; }
         const p = b[s];
         if (!p) continue;
-        const w = p < 'a', t = w ? p.toLowerCase() : p, r = s >> 4, f = s & 7;
-        const i = w ? r * 8 + f : (7 - r) * 8 + f;
-        const vm = MGV[t] + PST_MG[t][i], ve = EGV[t] + PST_EG[t][i];
+        const pc = p.charCodeAt(0), w = pc < 97, t = TYPE[pc], r = s >> 4, f = s & 7;
+        const vm = PVM[pc][s], ve = PVE[pc][s];
         if (w) { mg0 += vm; eg0 += ve; } else { mg1 += vm; eg1 += ve; }
-        phase += PHASE[t];
+        phase += PPH[pc];
         if (t === 'b') { if (w) bish0++; else bish1++; BCOL[(w ? 0 : 2) + ((r + f) & 1)]++; }
         if (!full) continue;
         if (t === 'p') {
@@ -902,16 +911,16 @@ function ChessCore() {
         }
       }
       const mg = [mg0, mg1], eg = [eg0, eg1];
-      if (bish0 >= 2) { mg[0] += 25; eg[0] += 45; }
-      if (bish1 >= 2) { mg[1] += 25; eg[1] += 45; }
+      if (bish0 >= 2) { mg[0] += TW.bpair_mg; eg[0] += TW.bpair_eg; }
+      if (bish1 >= 2) { mg[1] += TW.bpair_mg; eg[1] += TW.bpair_eg; }
       if (full) {
         const np = [np0, np1], queens = [q0, q1];
         if (CFG.pawns) for (let c = 0; c < 2; c++) {
           const o = 1 - c, pc = PF[c];
           for (let k = 0; k < np[c]; k++) {
             const s = PAWNS[c][k], f = s & 7, r = s >> 4;
-            if (pc[f] > 1) { mg[c] -= 6; eg[c] -= 10; }
-            if ((f === 0 || !pc[f - 1]) && (f === 7 || !pc[f + 1])) { mg[c] -= 10; eg[c] -= 14; }
+            if (pc[f] > 1) { mg[c] += TW.doubled_mg; eg[c] += TW.doubled_eg; }
+            if ((f === 0 || !pc[f - 1]) && (f === 7 || !pc[f + 1])) { mg[c] += TW.isolated_mg; eg[c] += TW.isolated_eg; }
             let passed = true;
             for (let j = 0; j < np[o]; j++) {
               const e = PAWNS[o][j], ef = e & 7, er = e >> 4;
@@ -926,11 +935,11 @@ function ChessCore() {
                 if (rel >= 3) {
                   // in the endgame the kings matter: ours should escort it, theirs should be far away
                   const myK = c === 0 ? this.kw : this.kb, thK = c === 0 ? this.kb : this.kw;
-                  eg[c] += (rel - 2) * (5 * Math.min(kdist(thK, fs), 5) - 2 * Math.min(kdist(myK, fs), 5));
+                  eg[c] += (rel - 2) * (TW.kd_them_eg * Math.min(kdist(thK, fs), 5) + TW.kd_us_eg * Math.min(kdist(myK, fs), 5));
                   let free = true;
                   for (let t2 = fs; !(t2 & 0x88); t2 += fwd) if (b[t2]) { free = false; break; }
                   if (free) eg[c] += FREE_EG[rel];
-                  else if (b[fs] && (b[fs] < 'a') !== (c === 0)) eg[c] -= PASS_EG[rel] >> 2;
+                  else if (b[fs] && (b[fs] < 'a') !== (c === 0)) eg[c] += BLOCK_EG[rel];
                 }
               }
             }
@@ -945,7 +954,7 @@ function ChessCore() {
         }
         const units = [0, 0], attackers = [0, 0];
         if (CFG.mobility || CFG.kingSafety) for (let k = 0; k < npc; k++) {
-          const s = PIECES[k], p = b[s], w = p < 'a', c = w ? 0 : 1, o = 1 - c, t = w ? p.toLowerCase() : p;
+          const s = PIECES[k], p = b[s], w = p < 'a', c = w ? 0 : 1, o = 1 - c, t = TYPE[p.charCodeAt(0)];
           const zo = ZONE[o], pa = PATT[o], ks_ = CFG.kingSafety;
           let mob = 0, hz = 0;
           if (t === 'n') {
@@ -977,13 +986,13 @@ function ChessCore() {
             // an outpost: 4th-6th rank and no enemy pawn can ever chase the piece away
             if (rel >= 3 && rel <= 5 && !cover(o, r, f)) {
               const sup = PATT[c][s] ? 1 : 0;
-              if (t === 'n') { mg[c] += 18 + 14 * sup; eg[c] += 8 + 6 * sup; } else { mg[c] += 10 + 8 * sup; eg[c] += 4 + 4 * sup; }
+              if (t === 'n') { mg[c] += TW.outN_mg + TW.outNs_mg * sup; eg[c] += TW.outN_eg + TW.outNs_eg * sup; } else { mg[c] += TW.outB_mg + TW.outBs_mg * sup; eg[c] += TW.outB_eg + TW.outBs_eg * sup; }
             }
           }
           if (t === 'r') {
             const f = s & 7, rel = c === 0 ? 7 - (s >> 4) : s >> 4;
-            if (!PF[c][f]) { if (!PF[o][f]) { mg[c] += 20; eg[c] += 8; } else { mg[c] += 10; eg[c] += 5; } }
-            if (rel === 6) { mg[c] += 12; eg[c] += 20; }
+            if (!PF[c][f]) { if (!PF[o][f]) { mg[c] += TW.ropen_mg; eg[c] += TW.ropen_eg; } else { mg[c] += TW.rsemi_mg; eg[c] += TW.rsemi_eg; } }
+            if (rel === 6) { mg[c] += TW.r7_mg; eg[c] += TW.r7_eg; }
           }
         }
         if (CFG.kingSafety) for (let c = 0; c < 2; c++) {
@@ -991,17 +1000,17 @@ function ChessCore() {
           if (rel <= 1 && (kf <= 2 || kf >= 5)) {
             const own = c === 0 ? 'P' : 'p', r1 = (k >> 4) + (c === 0 ? -1 : 1), r2 = r1 + (c === 0 ? -1 : 1);
             for (let f = Math.max(0, kf - 1); f <= Math.min(7, kf + 1); f++) {
-              if (r1 >= 0 && r1 < 8 && b[r1 * 16 + f] === own) mg[c] += 10;
-              else if (r2 >= 0 && r2 < 8 && b[r2 * 16 + f] === own) mg[c] += 5;
-              else mg[c] -= 12;
-              if (!PF[0][f] && !PF[1][f]) mg[c] -= 8;
+              if (r1 >= 0 && r1 < 8 && b[r1 * 16 + f] === own) mg[c] += TW.sh1_mg;
+              else if (r2 >= 0 && r2 < 8 && b[r2 * 16 + f] === own) mg[c] += TW.sh2_mg;
+              else mg[c] += TW.sh0_mg;
+              if (!PF[0][f] && !PF[1][f]) mg[c] += TW.shopen_mg;
             }
           }
           const o = 1 - c;
           if (attackers[o] >= 2) {
             let pen = CFG.ksSoft ? Math.min(120, (units[o] * units[o]) >> 3) : Math.min(400, units[o] * units[o]);
             if (!queens[o]) pen >>= 1;
-            mg[c] -= pen;
+            mg[c] -= pen * TW.ks_scale / 100;
           }
         }
       }
@@ -1014,9 +1023,9 @@ function ChessCore() {
           for (let f = Math.max(0, kf - 1); f <= Math.min(7, kf + 1); f++) {
             if (cover(c, r, f)) continue;
             const sq = r * 16 + f, p = b[sq], col = (r + f) & 1;
-            if (CFG.outpost) { mg[c] -= 5; if (p && p.toLowerCase() !== 'p' && (p < 'a') !== (c === 0)) mg[c] -= 15; }
+            if (CFG.outpost) { mg[c] += TW.hole_mg; if (p && p.toLowerCase() !== 'p' && (p < 'a') !== (c === 0)) mg[c] += TW.holeocc_mg; }
             // worse if we no longer have the bishop that could guard it, worse again if they have one
-            if (CFG.colour && !BCOL[c * 2 + col]) { mg[c] -= 10; if (BCOL[o * 2 + col]) mg[c] -= 8; }
+            if (CFG.colour && !BCOL[c * 2 + col]) { mg[c] += TW.holenob_mg; if (BCOL[o * 2 + col]) mg[c] += TW.holetheirb_mg; }
           }
         }
       }
@@ -1026,11 +1035,11 @@ function ChessCore() {
           const nb = BCOL[c * 2 + col];
           if (!nb) continue;
           const n = PCOL[c * 2 + col] - 3;
-          mg[c] -= nb * 2 * n; eg[c] -= nb * 4 * n;
+          mg[c] += nb * TW.bpawn_mg * n; eg[c] += nb * TW.bpawn_eg * n;
         }
       }
       const us = this.turn === 'w' ? 0 : 1;
-      mg[us] += 10;
+      mg[us] += TW.tempo_mg;
       const ph = phase > 24 ? 24 : phase;
       const score = (((mg[0] - mg[1]) * ph + (eg[0] - eg[1]) * (24 - ph)) / 24) | 0;
       return this.turn === 'w' ? score : -score;
@@ -1135,6 +1144,8 @@ function ChessCore() {
       const killers = Array.from({ length: MAXPLY + 2 }, () => [0, 0]);
       const histT = new Int32Array(12 * 128);
       const VALQ = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+      const LMR = [];  // v6: reductions grow smoothly with depth and move number
+      for (let d = 0; d < 64; d++) { LMR.push(new Int8Array(64)); for (let n = 0; n < 64; n++) LMR[d][n] = d && n ? Math.floor(0.75 + Math.log(d) * Math.log(n) / 2.25) : 0; }
       function order(moves, ttm, ply) {
         for (const m of moves) {
           let sc;
@@ -1162,6 +1173,8 @@ function ChessCore() {
         order(moves, 0, ply);
         for (const m of moves) {
           if (!m.promo && stand + VALQ[m.cap.toLowerCase()] + 200 < alpha) continue;
+          // v6: a bigger piece taking a smaller, defended one usually just loses material
+          if (CFG.qsee && !m.promo && VALQ[m.piece.toLowerCase()] > VALQ[m.cap.toLowerCase()] + 50 && self.attacked(m.to, us === 'w' ? 'b' : 'w')) continue;
           self.make(m);
           if (self.attacked(us === 'w' ? self.kw : self.kb, self.turn)) { self.unmake(); continue; }
           const sc = -qs(-beta, -alpha, ply + 1);
@@ -1198,8 +1211,9 @@ function ChessCore() {
             if (fl === 1 || (fl === 2 && s >= beta) || (fl === 3 && s <= alpha)) return s;
           }
         }
+        let se = null;
         if (!pvNode && !inChk) {
-          const se = self.evaluate();
+          se = self.evaluate();
           if (CFG.rfp && depth <= 3 && Math.abs(beta) < MATE - 1000 && se - 120 * depth >= beta) return se;
           if (CFG.nullMove && canNull && depth >= 3 && se >= beta && self.hasPieces(us)) {
             self.makeNull();
@@ -1218,12 +1232,19 @@ function ChessCore() {
           if (self.attacked(us === 'w' ? self.kw : self.kb, self.turn)) { self.unmake(); continue; }
           legal++;
           const givesCheck = self.inCheck();
+          // v6: near the leaves, skip quiet moves that can't plausibly lift a bad position (futility),
+          // and stop trying the least promising quiet moves at shallow depth (late-move pruning)
+          if (legal > 1 && se !== null && !givesCheck && !m.cap && !m.promo && best > -MATE + 1000) {
+            if (CFG.fut && depth <= 2 && se + 150 * depth + 50 <= alpha) { self.unmake(); continue; }
+            if (CFG.lmp && depth <= 3 && legal > 3 + depth * depth * 2) { self.unmake(); continue; }
+          }
           let s;
           if (legal === 1) s = -ab(depth - 1, -beta, -alpha, ply + 1, true);
           else {
             let r = 0;
             if (CFG.lmr && depth >= 3 && !inChk && !givesCheck && !m.cap && !m.promo && legal > 3 && m.sc < 7e5) {
-              r = 1 + (legal > 8 ? 1 : 0) + (depth > 7 ? 1 : 0);
+              r = CFG.lmr2 ? LMR[Math.min(depth, 63)][Math.min(legal, 63)] - (pvNode ? 1 : 0) : 1 + (legal > 8 ? 1 : 0) + (depth > 7 ? 1 : 0);
+              if (r < 1) r = 1;
               if (r > depth - 2) r = depth - 2;
             }
             s = -ab(depth - 1 - r, -alpha - 1, -alpha, ply + 1, true);
@@ -1260,7 +1281,19 @@ function ChessCore() {
       if (!rootMoves.length) return null;
       let result = null;
       for (let d = 1; d <= maxDepth; d++) {
-        const sc = ab(d, -INF, INF, 0, false);
+        let sc;
+        if (CFG.asp && d >= 4 && result && Math.abs(result.score) < MATE - 1000) {
+          // v6: search a narrow window around the last score first; widen only if the score falls outside it
+          let delta = 35, lo = result.score - delta, hi = result.score + delta;
+          for (;;) {
+            sc = ab(d, lo, hi, 0, false);
+            if (stop) break;
+            if (sc <= lo) { lo = Math.max(-INF, lo - delta * 3); delta *= 3; }
+            else if (sc >= hi) { hi = Math.min(INF, hi + delta * 3); delta *= 3; }
+            else break;
+            if (delta > 1000) { lo = -INF; hi = INF; }
+          }
+        } else sc = ab(d, -INF, INF, 0, false);
         if (stop && result) break;
         const pv = pvT[0].slice(0, pvLen[0]).map(m => ({ from: m.from, to: m.to, promo: m.promo }));
         if (!pv.length) break;
